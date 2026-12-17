@@ -1,0 +1,123 @@
+openapi: 3.0.3
+info:
+  title: Form Builder API
+  version: 1.0.0
+  description: |
+    Public JSON API for published forms. HTML admin UI lives under `/admin`.
+    Submissions are protected with honeypot checks and per-IP rate limiting.
+servers:
+  - url: http://localhost:8080
+paths:
+  /api/health:
+    get:
+      summary: Service health
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+                  database: { type: string, example: mysql }
+                  app: { type: string }
+  /api/forms/{slug}:
+    get:
+      summary: Published form metadata and field schema
+      parameters:
+        - $ref: "#/components/parameters/Slug"
+      responses:
+        "200":
+          description: Form schema
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormMeta"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /api/forms/{slug}/submit:
+    post:
+      summary: Submit answers for a published form
+      parameters:
+        - $ref: "#/components/parameters/Slug"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              example:
+                full_name: Sam Example
+                email: sam@example.com
+                message: Hello
+      responses:
+        "201":
+          description: Submission stored
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean }
+                  id: { type: integer }
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error: { type: string }
+                  errors:
+                    type: object
+                    additionalProperties: { type: string }
+        "429":
+          $ref: "#/components/responses/RateLimited"
+components:
+  parameters:
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string, pattern: "^[a-z0-9-]+$" }
+  responses:
+    NotFound:
+      description: Form not found or unpublished
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RateLimited:
+      description: Too many submissions from this IP
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        retry_after: { type: integer }
+    FormField:
+      type: object
+      properties:
+        name: { type: string }
+        label: { type: string }
+        type: { type: string, enum: [text, email, textarea, number, select, radio, checkbox] }
+        required: { type: boolean }
+        options:
+          type: array
+          items: { type: string }
+    FormMeta:
+      type: object
+      properties:
+        slug: { type: string }
+        title: { type: string }
+        description: { type: string, nullable: true }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/FormField" }
+        submit_url: { type: string }
